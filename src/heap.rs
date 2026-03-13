@@ -1,5 +1,6 @@
 use std::fmt::{self, Display, Formatter};
 
+#[derive(Default)]
 pub struct Heap<T>(Vec<T>);
 
 impl<T> Heap<T> {
@@ -30,7 +31,7 @@ impl<T> Heap<T> {
     }
 
     fn parent_of(&self, i: usize) -> Option<(usize, &T)> {
-        if i <= 0 {
+        if i == 0 {
             return None;
         }
 
@@ -44,7 +45,9 @@ impl<T> Heap<T> {
 impl<T: PartialOrd> Heap<T> {
     pub fn push(&mut self, x: T) {
         self.0.push(x);
-        self.compare_and_up(self.len() - 1);
+        if !self.is_empty() {
+            self.compare_and_up(self.len() - 1);
+        }
     }
 
     pub fn pop(&mut self) -> Option<T> {
@@ -130,7 +133,7 @@ impl<T: Display> Display for Heap<T> {
             Ok(())
         }
 
-        if self.len() == 0 {
+        if self.is_empty() {
             return Ok(());
         }
         print(f, &self.0, 0, "".to_owned())

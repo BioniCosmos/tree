@@ -100,8 +100,12 @@ impl<T: Clone> Tree<T> {
 
 impl<T> Node<T> {
     fn invert(&mut self) {
-        self.left.as_mut().map(|node| node.invert());
-        self.right.as_mut().map(|node| node.invert());
+        if let Some(node) = self.left.as_mut() {
+            node.invert();
+        }
+        if let Some(node) = self.right.as_mut() {
+            node.invert();
+        }
         mem::swap(&mut self.left, &mut self.right);
     }
 }
@@ -213,16 +217,17 @@ impl<'a, T> Iterator for LevelOrderIterator<'a, T> {
     type Item = &'a T;
 
     fn next(&mut self) -> Option<Self::Item> {
-        while let Some(node) = self.queue.pop_front() {
+        if let Some(node) = self.queue.pop_front() {
             if let Some(left) = node.left.as_ref() {
                 self.queue.push_back(left);
             }
             if let Some(right) = node.right.as_ref() {
                 self.queue.push_back(right);
             }
-            return Some(&node.value);
+            Some(&node.value)
+        } else {
+            None
         }
-        None
     }
 }
 
