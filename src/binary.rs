@@ -1,46 +1,114 @@
 use std::{
     collections::VecDeque,
-    error,
     fmt::{self, Debug, Display, Formatter},
     mem, vec,
 };
 
+pub struct Tree<T>(Option<Node<T>>);
+
 #[derive(Debug)]
-pub struct Node<T> {
+struct Node<T> {
     value: T,
     left: Option<Box<Node<T>>>,
     right: Option<Box<Node<T>>>,
 }
 
-impl<T> Node<T> {
+impl<T> Tree<T> {
     pub fn invert(&mut self) {
-        self.left.as_mut().map(|node| node.invert());
-        self.right.as_mut().map(|node| node.invert());
-        mem::swap(&mut self.left, &mut self.right);
+        if let Some(node) = self.0.as_mut() {
+            node.invert();
+        }
     }
 
     pub fn pre_order_iter(&self) -> PreOrderIterator<'_, T> {
         PreOrderIterator {
-            states: vec![TraversalState::Root(self)],
+            states: self
+                .0
+                .as_ref()
+                .map(|node| vec![TraversalState::Root(node)])
+                .unwrap_or_default(),
         }
     }
 
     pub fn in_order_iter(&self) -> InOrderIterator<'_, T> {
         InOrderIterator {
-            states: vec![TraversalState::Left(self)],
+            states: self
+                .0
+                .as_ref()
+                .map(|node| vec![TraversalState::Left(node)])
+                .unwrap_or_default(),
         }
     }
 
     pub fn post_order_iter(&self) -> PostOrderIterator<'_, T> {
         PostOrderIterator {
-            states: vec![TraversalState::Left(self)],
+            states: self
+                .0
+                .as_ref()
+                .map(|node| vec![TraversalState::Left(node)])
+                .unwrap_or_default(),
         }
     }
 
     pub fn level_order_iter(&self) -> LevelOrderIterator<'_, T> {
         LevelOrderIterator {
-            queue: VecDeque::from([self]),
+            queue: self
+                .0
+                .as_ref()
+                .map(|node| VecDeque::from([node]))
+                .unwrap_or_default(),
         }
+    }
+}
+
+impl<T: Clone> Tree<T> {
+    pub fn from_optional(values: impl IntoIterator<Item = Option<T>>) -> Self {
+        let mut values = values.into_iter();
+        let Some(value) = values.next().flatten() else {
+            return Self(None);
+        };
+
+        let mut root = Node {
+            value,
+            left: None,
+            right: None,
+        };
+        let mut queue = VecDeque::from([&mut root]);
+        while let Some(node) = queue.pop_front() {
+            if let Some(value) = values.next().flatten() {
+                node.left = Some(Box::new(Node {
+                    value,
+                    left: None,
+                    right: None,
+                }));
+                queue.push_back(node.left.as_mut().unwrap());
+            }
+
+            if let Some(value) = values.next().flatten() {
+                node.right = Some(Box::new(Node {
+                    value,
+                    left: None,
+                    right: None,
+                }));
+                queue.push_back(node.right.as_mut().unwrap());
+            }
+        }
+
+        Self(Some(root))
+    }
+}
+
+impl<T> Node<T> {
+    fn invert(&mut self) {
+        self.left.as_mut().map(|node| node.invert());
+        self.right.as_mut().map(|node| node.invert());
+        mem::swap(&mut self.left, &mut self.right);
+    }
+}
+
+impl<T: Clone, List: IntoIterator<Item = T>> From<List> for Tree<T> {
+    fn from(value: List) -> Self {
+        Self::from_optional(value.into_iter().map(Some))
     }
 }
 
@@ -158,57 +226,7 @@ impl<'a, T> Iterator for LevelOrderIterator<'a, T> {
     }
 }
 
-#[derive(Debug)]
-pub struct Error;
-
-impl error::Error for Error {}
-
-impl Display for Error {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        write!(f, "empty")
-    }
-}
-
-impl<T: Clone + Debug> TryFrom<&[T]> for Node<T> {
-    type Error = Error;
-
-    fn try_from(value: &[T]) -> Result<Self, Self::Error> {
-        enum State {
-            Descend,
-            Merge,
-        }
-
-        let mut params = vec![(State::Descend, 0)];
-        let mut results = vec![];
-
-        while let Some((state, i)) = params.pop() {
-            match state {
-                State::Descend => {
-                    if i >= value.len() {
-                        results.push(None);
-                        continue;
-                    }
-                    params.push((State::Merge, i));
-                    params.push((State::Descend, i * 2 + 2));
-                    params.push((State::Descend, i * 2 + 1));
-                }
-                State::Merge => {
-                    let right = results.pop().unwrap();
-                    let left = results.pop().unwrap();
-                    results.push(Some(Box::new(Node {
-                        value: value[i].clone(),
-                        left,
-                        right,
-                    })));
-                }
-            }
-        }
-
-        results.pop().flatten().ok_or(Error).map(|node| *node)
-    }
-}
-
-impl<T: Display> Display for Node<T> {
+impl<T: Display> Display for Tree<T> {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         fn fmt_node<T: Display>(
             node: &Node<T>,
@@ -234,6 +252,10 @@ impl<T: Display> Display for Node<T> {
             }
             Ok(())
         }
-        fmt_node(self, f, "")
+        if let Some(node) = self.0.as_ref() {
+            fmt_node(node, f, "")
+        } else {
+            Ok(())
+        }
     }
 }
